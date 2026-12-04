@@ -182,3 +182,207 @@ function closePoll(room: string) {
 
     updateResults(room);
 }
+
+io.use((socket, next) => {
+    const raw: unknown = socket.handshake.auth.pseudo;
+
+    if (typeof raw !== "string" || !raw.trim()) {
+        return next(new Error("Pseudo obligatoire"));
+    }
+
+    const pseudo = raw.trim();
+
+    const exists = [...participants.values()]
+        .some(p => p.pseudo === pseudo);
+
+    if (exists) {
+        return next(new Error("Pseudo déjà pris"));
+    }
+
+    socket.data.participant = {
+        pseudo,
+        room: null
+    };
+
+    next();
+});
+
+io.on("connection", (socket) => {
+
+    const participant = socket.data.participant;
+
+    if (!participant) {
+        socket.disconnect();
+        return;
+    }
+
+    console.log("Connecté :", participant.pseudo);
+
+    participants.set(socket.id, participant);
+
+    // Rejoindre une salle
+    function joinRoom(room: string) {
+
+        if (!participant) return;
+
+        const previousRoom = participant.room;
+
+        if (previousRoom) {
+            socket.leave(previousRoom);
+        }
+
+        participant.room = room;
+
+        lastRooms.set(participant.pseudo, room);
+
+        socket.join(room);
+
+        socket.emit("room:current", room);
+
+        if (previousRoom && previousRoom !== room) {
+            updateMembers(previousRoom);
+        }
+
+        updateMembers(room);
+
+        // Envoi du sondage actuel au nouvel arrivant
+        socket.emit("results", getPollState(room));
+
+        // Récupération de son ancien vote
+        socket.emit(
+            "vote:mine",
+            getMyVote(room, participant.pseudo)
+        );
+    }
+
+    socket.emit("rooms", rooms);
+
+    // B1 : récupération de la dernière salle
+    const savedRoom = lastRooms.get(participant.pseudo);
+
+    if (savedRoom && isRoom(savedRoom)) {
+        joinRoom(savedRoom);
+    } else {
+        socket.emit("room:current", null);
+    }
+
+    // F2 : changement de salle
+    socket.on("room:join", (room, ack) => {
+
+        if (!isRoom(room)) {
+            return reply(ack, "Salle inconnue");
+        }
+
+        joinRoom(room);
+
+        reply(ack);
+    });
+
+    // Quitter une salle
+    socket.on("room:leave", (ack) => {
+
+        const previousRoom = participant.room;
+
+        if (previousRoom) {
+            socket.leave(previousRoom);
+        }
+
+        participant.room = null;
+
+        lastRooms.delete(participant.pseudo);
+
+        socket.emit("room:current", null);
+        socket.emit("vote:mine", null);
+
+        if (previousRoom) {
+            updateMembers(previousRoom);
+        }
+
+        reply(ack);
+    });
+
+    // F8 : réception d'un vote
+    socket.on("vote", (data, ack) => {
+
+        if (
+            !isObject(data) ||
+            typeof data.pollId !== "number" ||
+            typeof data.choice !== "string"
+        ) {
+            return reply(ack, "Vote invalide");
+        }
+
+        const room = participant.room;
+
+        if (!room) {
+            return reply(
+                ack,
+                "Participant hors de la salle"
+            );
+        }
+
+        const poll = polls.get(room);
+
+        if (!poll || poll.id !== data.pollId) {
+            return reply(
+                ack,
+                "Sondage absent de cette salle"
+            );
+        }
+
+        const deadline = deadlines.get(poll.id);
+
+        if (
+            poll.open &&
+            deadline !== undefined &&
+            Date.now() >= deadline
+        ) {
+            closePoll(room);
+        }
+
+        if (!poll.open) {
+            return reply(ack, "Sondage clos");
+        }
+
+        if (!poll.choices.includes(data.choice)) {
+            return reply(ack, "Choix inconnu");
+        }
+
+        // F10 : un seul vote par pseudo et sondage
+        const alreadyVoted = votes.some(v =>
+            v.pollId === poll.id &&
+            v.pseudo === participant.pseudo
+        );
+
+        if (alreadyVoted) {
+            return reply(ack, "Vote déjà fait");
+        }
+
+        const vote: Vote = {
+            pollId: poll.id,
+            pseudo: participant.pseudo,
+            choice: data.choice
+        };
+
+        votes.push(vote);
+
+        reply(ack);
+
+        socket.emit("vote:mine", data.choice);
+
+        // F9 : diffusion à la salle et aux animateurs
+        updateResults(room);
+    });
+
+    // F3 : déconnexion
+    socket.on("disconnect", () => {
+
+        console.log("Déconnecté :", participant.pseudo);
+
+        participants.delete(socket.id);
+
+        if (participant.room) {
+            updateMembers(participant.room);
+        }
+    });
+});
