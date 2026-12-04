@@ -386,3 +386,176 @@ io.on("connection", (socket) => {
         }
     });
 });
+
+admin.use((socket, next) => {
+
+    const token: unknown = socket.handshake.auth.token;
+
+    if (
+        !process.env.ADMIN_TOKEN ||
+        token !== process.env.ADMIN_TOKEN
+    ) {
+        return next(new Error("Token incorrect"));
+    }
+
+    next();
+});
+
+admin.on("connection", (socket) => {
+
+    console.log("Animateur connecté");
+
+    socket.emit("admin:state", getAdminState());
+
+    // F5 : ouverture d'un sondage
+    socket.on("poll:open", (data, ack) => {
+
+        if (
+            !isObject(data) ||
+            !isRoom(data.room) ||
+            typeof data.question !== "string" ||
+            !data.question.trim() ||
+            !Array.isArray(data.choices)
+        ) {
+            return reply(ack, "Sondage invalide");
+        }
+
+        const room = data.room;
+
+        const rawChoices: unknown[] = data.choices;
+
+        if (!rawChoices.every(
+            (c): c is string =>
+                typeof c === "string" && !!c.trim()
+        )) {
+            return reply(ack, "Choix invalide");
+        }
+
+        const choices = rawChoices.map(c => c.trim());
+
+        if (
+            choices.length < 2 ||
+            choices.length > 4 ||
+            new Set(choices).size !== choices.length
+        ) {
+            return reply(
+                ack,
+                "Il faut entre 2 et 4 choix distincts"
+            );
+        }
+
+        const currentPoll = polls.get(room);
+
+        if (currentPoll?.open) {
+            return reply(
+                ack,
+                "Un sondage est déjà ouvert"
+            );
+        }
+
+        // Vérification de la durée facultative
+        const duration = data.duration;
+
+        if (
+            duration !== undefined &&
+            (
+                typeof duration !== "number" ||
+                !Number.isInteger(duration) ||
+                duration < 1 ||
+                duration > 86400
+            )
+        ) {
+            return reply(ack, "Durée invalide");
+        }
+
+        const poll: Poll = {
+            id: nextPollId++,
+            room,
+            question: data.question.trim(),
+            choices,
+            open: true
+        };
+
+        polls.set(room, poll);
+
+        // B2 : fermeture automatique
+        if (typeof duration === "number") {
+
+            const deadline =
+                Date.now() + duration * 1000;
+
+            deadlines.set(poll.id, deadline);
+
+            const timer = setTimeout(() => {
+
+                if (polls.get(room)?.id === poll.id) {
+                    closePoll(room);
+                }
+
+            }, duration * 1000);
+
+            timers.set(poll.id, timer);
+        }
+
+        reply(ack);
+
+        io.to(room).emit("vote:mine", null);
+
+        updateResults(room);
+    });
+
+    // F6 : fermeture manuelle
+    socket.on("poll:close", (room, ack) => {
+
+        if (!isRoom(room)) {
+            return reply(ack, "Salle inconnue");
+        }
+
+        const poll = polls.get(room);
+
+        if (!poll || !poll.open) {
+            return reply(ack, "Aucun sondage ouvert");
+        }
+
+        closePoll(room);
+
+        reply(ack);
+    });
+
+    // B4 : message privé
+    socket.on("message:private", (data, ack) => {
+
+        if (
+            !isObject(data) ||
+            !isRoom(data.room) ||
+            typeof data.pseudo !== "string" ||
+            typeof data.text !== "string" ||
+            !data.text.trim()
+        ) {
+            return reply(ack, "Message invalide");
+        }
+
+        const target = [...participants.entries()]
+            .find(([, participant]) =>
+                participant.pseudo === data.pseudo &&
+                participant.room === data.room
+            );
+
+        if (!target) {
+            return reply(ack, "Participant absent");
+        }
+
+        const socketId = target[0];
+
+        io.to(socketId).emit(
+            "message:private",
+            data.text.trim()
+        );
+
+        reply(ack);
+    });
+
+    socket.on("disconnect", () => {
+        console.log("Animateur déconnecté");
+    });
+});
