@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Sondages en direct</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <h1>Sondages en direct</h1>
+
+    <a href="/admin.html">
+        Espace animateur
+    </a>
+
+    <form id="login">
+
+        <h2>Connexion</h2>
+
+        <input
+            id="pseudo"
+            placeholder="Votre pseudo"
+            required
+        >
+
+        <button type="submit">
+            Se connecter
+        </button>
+
+    </form>
+
+    <p id="status"></p>
+
+    <main id="main" hidden>
+
+        <button id="logout">
+            Déconnexion
+        </button>
+
+        <h2>Choisir une salle</h2>
+
+        <div id="rooms"></div>
+
+        <button id="leave">
+            Quitter la salle
+        </button>
+
+        <h2 id="current"></h2>
+
+        <p id="members"></p>
+
+        <hr>
+
+        <h2 id="question"></h2>
+
+        <p id="remaining"></p>
+
+        <div id="choices"></div>
+
+        <p id="mine"></p>
+
+        <h2>Résultats</h2>
+
+        <ul id="results"></ul>
+
+        <p id="message"></p>
+
+    </main>
+
+    <script src="/vendor/socket.io.min.js"></script>
+
+    <script src="participant.js"></script>
+
+</body>
+</html>
