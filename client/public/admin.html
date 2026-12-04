@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Espace animateur</title>
+
+    <link rel="stylesheet" href="style.css">
+
+</head>
+
+<body>
+
+    <h1>Espace animateur</h1>
+
+    <a href="/">
+        Espace participant
+    </a>
+
+    <form id="login">
+
+        <h2>Connexion animateur</h2>
+
+        <input
+            id="token"
+            type="password"
+            placeholder="Token"
+            required
+        >
+
+        <button type="submit">
+            Connexion
+        </button>
+
+    </form>
+
+    <p id="status"></p>
+
+    <main id="main" hidden>
+
+        <button id="logout">
+            Déconnexion
+        </button>
+
+        <h2>Ouvrir un sondage</h2>
+
+        <form id="open">
+
+            <label>Salle</label>
+
+            <select id="room"></select>
+
+            <label>Question</label>
+
+            <input id="question" required>
+
+            <label>Choix : un par ligne (2 à 4)</label>
+
+            <textarea id="choices" required></textarea>
+
+            <label>Durée en secondes (facultative)</label>
+
+            <input
+                id="duration"
+                type="number"
+                min="1"
+                max="86400"
+            >
+
+            <button type="submit">
+                Ouvrir le sondage
+            </button>
+
+        </form>
+
+        <hr>
+
+        <h2>Salles et résultats</h2>
+
+        <div id="states"></div>
+
+        <hr>
+
+        <h2>Envoyer un message privé</h2>
+
+        <form id="private">
+
+            <label>Destinataire</label>
+
+            <select id="target" required></select>
+
+            <label>Message</label>
+
+            <input id="message" required>
+
+            <button type="submit">
+                Envoyer
+            </button>
+
+        </form>
+
+    </main>
+
+    <script src="/vendor/socket.io.min.js"></script>
+
+    <script src="admin.js"></script>
+
+</body>
+</html>
